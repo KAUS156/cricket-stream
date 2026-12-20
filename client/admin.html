@@ -1,0 +1,157 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel - Cricket Stream</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; }
+  body { background:#0f172a; color:#fff; padding:16px; min-height:100vh; }
+  .topbar { max-width:1000px; margin:0 auto 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  .topbar a.back { color:#22c55e; text-decoration:none; font-weight:600; font-size:14px; }
+  .topbar h1 { font-size:20px; color:#22c55e; }
+  .wrap { max-width:1000px; margin:0 auto; }
+  .form-box { background:#1e293b; padding:20px; border-radius:12px; margin-bottom:24px; box-shadow:0 4px 12px rgba(0,0,0,.3); }
+  .form-box h3 { color:#22c55e; margin-bottom:16px; font-size:17px; }
+  .form-row { margin-bottom:12px; }
+  .form-row label { display:block; font-size:13px; color:#94a3b8; margin-bottom:5px; }
+  input[type="text"], input[type="url"], input[type="datetime-local"] { width:100%; padding:11px 12px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#fff; font-size:14px; outline:none; }
+  input:focus { border-color:#22c55e; }
+  .checkbox-row { display:flex; align-items:center; gap:8px; margin-bottom:14px; font-size:14px; }
+  .checkbox-row input { width:18px; height:18px; accent-color:#22c55e; }
+  .btn { padding:11px 16px; border-radius:8px; background:#22c55e; color:#000; font-weight:600; border:none; cursor:pointer; font-size:14px; width:100%; }
+  .btn:active { opacity:.8; }
+  .btn.cancel { background:#334155; color:#fff; margin-top:8px; }
+  .btn.edit { background:#f59e0b; color:#000; padding:6px 12px; width:auto; font-size:13px; }
+  .btn.del { background:#ef4444; color:#fff; padding:6px 12px; width:auto; font-size:13px; }
+  .match-cards { display:grid; gap:12px; }
+  .match-card { background:#1e293b; border-radius:12px; padding:14px; box-shadow:0 4px 12px rgba(0,0,0,.2); }
+  .match-card h4 { font-size:15px; margin-bottom:6px; }
+  .match-card .time { color:#94a3b8; font-size:12px; margin-bottom:4px; }
+  .match-card .link { color:#64748b; font-size:11px; word-break:break-all; margin-bottom:10px; }
+  .match-card .actions { display:flex; gap:8px; }
+  .match-card .badge { display:inline-block; background:#ef4444; color:#fff; padding:2px 8px; border-radius:4px; font-size:10px; margin-left:6px; }
+  table { display:none; width:100%; border-collapse:collapse; background:#1e293b; border-radius:12px; overflow:hidden; }
+  th, td { padding:12px; text-align:left; border-bottom:1px solid #334155; font-size:13px; }
+  th { background:#334155; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:#94a3b8; }
+  td .actions { display:flex; gap:6px; }
+  @media (min-width:768px) {
+    body { padding:24px; }
+    .topbar h1 { font-size:24px; }
+    .form-box { padding:24px; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .form-grid .form-row { margin-bottom:0; }
+    .form-box .btn { width:auto; padding:11px 28px; }
+    .match-cards { display:none; }
+    table { display:table; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a href="/" class="back">â† Back to site</a>
+  <h1>âš™ï¸ Admin Panel</h1>
+  <span></span>
+</div>
+<div class="wrap">
+  <div class="form-box">
+    <h3 id="formTitle">âž• Add New Match</h3>
+    <input type="hidden" id="matchId">
+    <div class="form-grid">
+      <div class="form-row"><label>Match Title *</label><input id="title" type="text" placeholder="India vs Pakistan"></div>
+      <div class="form-row"><label>Match Time *</label><input id="matchTime" type="datetime-local"></div>
+      <div class="form-row"><label>Team A</label><input id="teamA" type="text" placeholder="India"></div>
+      <div class="form-row"><label>Team B</label><input id="teamB" type="text" placeholder="Pakistan"></div>
+      <div class="form-row" style="grid-column:1/-1;"><label>Video Link * (YouTube / iframe URL)</label><input id="videoLink" type="url" placeholder="https://youtube.com/watch?v=XXXX"></div>
+      <div class="form-row" style="grid-column:1/-1;"><label>Thumbnail Image URL (optional)</label><input id="thumbnail" type="url" placeholder="https://example.com/image.jpg"></div>
+    </div>
+    <div class="checkbox-row" style="margin-top:14px;"><input type="checkbox" id="isLive"><label for="isLive">ðŸ”´ Mark as LIVE</label></div>
+    <button class="btn" onclick="saveMatch()">ðŸ’¾ Save Match</button>
+    <button class="btn cancel" id="cancelBtn" onclick="resetForm()" style="display:none;">Cancel Edit</button>
+  </div>
+  <div id="matchCards" class="match-cards"></div>
+  <table id="matchTable">
+    <thead><tr><th>Title</th><th>Time</th><th>Video Link</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="matchRows"></tbody>
+  </table>
+</div>
+<script>
+async function checkAdmin() {
+  const user = await fetch('/auth/me').then(r => r.json());
+  if (!user || !user.isAdmin) { alert('Admin access required. Login with admin Google account.'); window.location.href = '/'; }
+}
+async function loadMatches() {
+  const matches = await fetch('/api/matches').then(r => r.json());
+  document.getElementById('matchRows').innerHTML = matches.map(m => `
+    <tr>
+      <td><b>${m.title}</b></td>
+      <td>${new Date(m.matchTime).toLocaleString('en-IN')}</td>
+      <td style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.videoLink}</td>
+      <td>${m.isLive ? 'ðŸ”´ LIVE' : 'â€”'}</td>
+      <td><div class="actions">
+        <button class="btn edit" onclick='editMatch(${JSON.stringify(m)})'>Edit</button>
+        <button class="btn del" onclick="deleteMatch('${m._id}')">Delete</button>
+      </div></td>
+    </tr>
+  `).join('');
+  document.getElementById('matchCards').innerHTML = matches.map(m => `
+    <div class="match-card">
+      <h4>${m.title}${m.isLive ? '<span class="badge">LIVE</span>' : ''}</h4>
+      <p class="time">ðŸ“… ${new Date(m.matchTime).toLocaleString('en-IN')}</p>
+      <p class="link">ðŸ”— ${m.videoLink}</p>
+      <div class="actions">
+        <button class="btn edit" onclick='editMatch(${JSON.stringify(m)})'>Edit</button>
+        <button class="btn del" onclick="deleteMatch('${m._id}')">Delete</button>
+      </div>
+    </div>
+  `).join('');
+}
+async function saveMatch() {
+  const id = document.getElementById('matchId').value;
+  const data = {
+    title: document.getElementById('title').value.trim(),
+    teamA: document.getElementById('teamA').value.trim(),
+    teamB: document.getElementById('teamB').value.trim(),
+    matchTime: document.getElementById('matchTime').value,
+    videoLink: document.getElementById('videoLink').value.trim(),
+    thumbnail: document.getElementById('thumbnail').value.trim(),
+    isLive: document.getElementById('isLive').checked
+  };
+  if (!data.title || !data.matchTime || !data.videoLink) { alert('Title, Match Time, aur Video Link required hain!'); return; }
+  const method = id ? 'PUT' : 'POST';
+  const url = id ? `/api/admin/matches/${id}` : '/api/admin/matches';
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  if (res.ok) { alert(id ? 'Match updated!' : 'Match added!'); resetForm(); loadMatches(); }
+  else { const err = await res.json(); alert('Error: ' + err.error); }
+}
+function editMatch(m) {
+  document.getElementById('matchId').value = m._id;
+  document.getElementById('title').value = m.title;
+  document.getElementById('teamA').value = m.teamA || '';
+  document.getElementById('teamB').value = m.teamB || '';
+  const t = new Date(m.matchTime);
+  const local = new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0,16);
+  document.getElementById('matchTime').value = local;
+  document.getElementById('videoLink').value = m.videoLink;
+  document.getElementById('thumbnail').value = m.thumbnail || '';
+  document.getElementById('isLive').checked = m.isLive;
+  document.getElementById('formTitle').textContent = 'âœï¸ Edit Match';
+  document.getElementById('cancelBtn').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function resetForm() {
+  ['matchId','title','teamA','teamB','matchTime','videoLink','thumbnail'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('isLive').checked = false;
+  document.getElementById('formTitle').textContent = 'âž• Add New Match';
+  document.getElementById('cancelBtn').style.display = 'none';
+}
+async function deleteMatch(id) {
+  if (!confirm('Delete this match?')) return;
+  await fetch(`/api/admin/matches/${id}`, { method: 'DELETE' });
+  loadMatches();
+}
+checkAdmin();
+loadMatches();
+</script>
+</body>
+</html>
